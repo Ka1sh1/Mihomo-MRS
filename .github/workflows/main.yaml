@@ -3,6 +3,8 @@ on:
   push:
     paths:
       - 'rules/**'
+      - 'tools/validate.py'
+      - '.github/workflows/main.yaml'
   workflow_dispatch:
 
 jobs:
@@ -17,7 +19,7 @@ jobs:
         run: |
           # 1. Скачиваем официальное ядро v1.18.9
           echo "Downloading Mihomo..."
-          curl -L -o mihomo.gz https://github.com/MetaCubeX/mihomo/releases/download/v1.18.9/mihomo-linux-amd64-v1.18.9.gz
+          curl --fail --location --retry 2 -o mihomo.gz https://github.com/MetaCubeX/mihomo/releases/download/v1.18.9/mihomo-linux-amd64-v1.18.9.gz
           
           # 2. Распаковываем (force чтобы не спрашивал подтверждения)
           gunzip -f mihomo.gz
@@ -28,29 +30,18 @@ jobs:
           # 4. Проверка версии (чтобы убедиться, что скачалось не HTML)
           ./mihomo -v
 
-      - name: Compile Rules
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install YAML parser
+        run: python -m pip install PyYAML==6.0.3
+
+      - name: Validate and publish classical rules
         run: |
-          mkdir -p publish
-          
-          # MRS supports only domain/ipcidr; our rules are classical (DOMAIN-SUFFIX, PROCESS-NAME, etc.).
-          # Compile classical YAML → YAML (validates and normalizes); fallback to copy on failure.
-          echo "Compiling Direct list..."
-          if ./mihomo convert-ruleset classical yaml rules/direct.yaml publish/direct.yaml 2>/dev/null; then
-            echo "Direct compiled successfully"
-          else
-            echo "Convert failed, copying Direct YAML..."
-            cp rules/direct.yaml publish/direct.yaml
-          fi
-
-          echo "Compiling Proxy list..."
-          if ./mihomo convert-ruleset classical yaml rules/proxy.yaml publish/proxy.yaml 2>/dev/null; then
-            echo "Proxy compiled successfully"
-          else
-            echo "Convert failed, copying Proxy YAML..."
-            cp rules/proxy.yaml publish/proxy.yaml
-          fi
-
-          ls -la publish/
+          # MRS supports domain/ipcidr only; classical stays YAML.
+          # Parse every rule with the core and stop on failure (no blind-copy fallback).
+          python tools/validate.py --core ./mihomo --publish
 
       - name: Commit and Push
         run: |
@@ -58,5 +49,9 @@ jobs:
           git config --local user.name "github-actions[bot]"
           git add -f publish/
           git status
-          git commit -m "Update rulesets" || echo "No changes to commit"
+          if git diff --cached --quiet; then
+            echo "No changes to commit"
+            exit 0
+          fi
+          git commit -m "Update rulesets"
           git push
