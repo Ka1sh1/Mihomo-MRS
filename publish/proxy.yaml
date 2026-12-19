@@ -175,8 +175,7 @@ payload:
   # Картинки, превью, видео на страницах игр
   - DOMAIN-SUFFIX,steamstatic.com
   - DOMAIN-SUFFIX,steamgames.com         # Часто используется как CDN для медиа
-  # Аватарки и скриншоты пользователей
-  - DOMAIN-SUFFIX,steamusercontent.com
+  # steamusercontent.com остаётся в direct.yaml для загрузок Мастерской.
   - DOMAIN-SUFFIX,steamuserimages.com
   # Чат и социальные функции
   - DOMAIN-SUFFIX,steam-chat.com
